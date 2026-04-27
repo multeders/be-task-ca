@@ -1,32 +1,39 @@
-from uuid import UUID
-from fastapi import APIRouter, Depends, Request
-from sqlalchemy.orm import Session
+import hashlib
 
-from ..common import get_db
+from fastapi import APIRouter, HTTPException, Depends
+from dependency_injector.wiring import inject, Provide
 
-from .usecases import add_item_to_cart, create_user, list_items_in_cart
+from ..container import Container
+from .application.usecases import CreateUserUseCase
+from .domain.exceptions import UserAlreadyExistsError, InvalidUserDataError
+from .schema import CreateUserRequest, CreateUserResponse
 
-from .schema import AddToCartRequest, CreateUserRequest
-
-
-user_router = APIRouter(
-    prefix="/users",
-    tags=["user"],
-)
+user_router = APIRouter()
 
 
-@user_router.post("/")
-async def post_customer(user: CreateUserRequest, db: Session = Depends(get_db)):
-    return create_user(user, db)
-
-
-@user_router.post("/{user_id}/cart")
-async def post_cart(
-    user_id: UUID, cart_item: AddToCartRequest, db: Session = Depends(get_db)
+@user_router.post("/", response_model=CreateUserResponse)
+@inject
+async def create_user(
+    user_request: CreateUserRequest,
+    usecase: CreateUserUseCase = Depends(Provide[Container.create_user_usecase]),
 ):
-    return add_item_to_cart(user_id, cart_item, db)
+    try:
+        # Hash the password
+        hashed_password = hashlib.sha512(
+            user_request.password.encode("UTF-8")
+        ).hexdigest()
 
-
-@user_router.get("/{user_id}/cart")
-async def get_cart(user_id: UUID, db: Session = Depends(get_db)):
-    return list_items_in_cart(user_id, db)
+        user = usecase.execute(
+            email=user_request.email,
+            first_name=user_request.first_name,
+            last_name=user_request.last_name,
+            hashed_password=hashed_password,
+            shipping_address=user_request.shipping_address or "",
+        )
+        return CreateUserResponse.from_domain(user)
+    except UserAlreadyExistsError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except InvalidUserDataError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail="Internal server error") from e

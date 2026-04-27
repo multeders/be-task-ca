@@ -1,0 +1,2 @@
+class InvalidItemDataError(Exception):
+    pass

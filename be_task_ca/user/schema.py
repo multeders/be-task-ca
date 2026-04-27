@@ -1,6 +1,7 @@
-from typing import List
-from uuid import UUID
 from pydantic import BaseModel
+from uuid import UUID
+
+from .domain.entities import User
 
 
 class CreateUserRequest(BaseModel):
@@ -8,7 +9,7 @@ class CreateUserRequest(BaseModel):
     last_name: str
     email: str
     password: str
-    shipping_address: str | None
+    shipping_address: str | None = None
 
 
 class CreateUserResponse(BaseModel):
@@ -18,11 +19,12 @@ class CreateUserResponse(BaseModel):
     email: str
     shipping_address: str | None
 
-
-class AddToCartRequest(BaseModel):
-    item_id: UUID
-    quantity: int
-
-
-class AddToCartResponse(BaseModel):
-    items: List[AddToCartRequest]
+    @classmethod
+    def from_domain(cls, user: User) -> "CreateUserResponse":
+        return cls(
+            id=user.id,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            email=user.email,
+            shipping_address=user.shipping_address,
+        )
